@@ -1,13 +1,14 @@
 import React, { useMemo, useState } from "react";
+import { usePage } from "@inertiajs/react";
 import PartsShopSidebar, { MODULES } from "@/Components/Sidebar";
 import Topbar from "@/Components/Topbar";
 
 const MOBILE_BREAKPOINT = "(max-width: 880px)";
 
 export default function AdminLayout({ children }) {
+  const { auth } = usePage().props;
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [active, setActive] = useState("Cart & Transaction");
   const [query, setQuery] = useState("");
 
   // One button (in the topbar) drives two different behaviors depending on
@@ -18,27 +19,34 @@ export default function AdminLayout({ children }) {
     else setCollapsed((c) => !c);
   };
 
-  // Derive the breadcrumb and any badge count straight from the sidebar's
-  // own MODULES data, so sidebar and topbar can never drift out of sync.
+  // Derive the breadcrumb and alert counts dynamically from current route & MODULES data
   const { breadcrumb, alertCount, alertSummary } = useMemo(() => {
-    let moduleLabel = "";
+    let moduleLabel = "Dashboard";
+    let itemLabel = "Overview";
     let count = 0;
     let summary = "";
+
+    const currentRoute = typeof route === "function" ? route().current() : null;
+
     for (const mod of MODULES) {
-      const match = mod.items.find((i) => i.label === active);
-      if (match) moduleLabel = mod.label;
+      const match = mod.items.find((i) => (currentRoute ? route().current(i.route) : false));
+      if (match) {
+        moduleLabel = mod.label;
+        itemLabel = match.label;
+      }
       const flagged = mod.items.find((i) => i.badge);
       if (flagged) {
         count += flagged.badge;
         summary = flagged.label;
       }
     }
+
     return {
-      breadcrumb: { moduleLabel, itemLabel: active },
+      breadcrumb: { moduleLabel, itemLabel },
       alertCount: count,
       alertSummary: summary,
     };
-  }, [active]);
+  }, []);
 
   return (
     <div className="al-root">
@@ -132,8 +140,6 @@ export default function AdminLayout({ children }) {
         onToggleCollapsed={() => setCollapsed((c) => !c)}
         mobileOpen={mobileOpen}
         onCloseMobile={() => setMobileOpen(false)}
-        active={active}
-        onSelectActive={setActive}
         query={query}
       />
 
@@ -143,6 +149,7 @@ export default function AdminLayout({ children }) {
           breadcrumb={breadcrumb}
           alertCount={alertCount}
           alertSummary={alertSummary}
+          auth={auth}
           searchValue={query}
           onSearchChange={setQuery}
         />
@@ -151,7 +158,7 @@ export default function AdminLayout({ children }) {
           {children ? (
             children
           ) : (
-            <div className="al-content-card" key={active}>
+            <div className="al-content-card">
               <div className="al-placeholder-eyebrow">{breadcrumb.moduleLabel}</div>
               <div className="al-placeholder-title">{breadcrumb.itemLabel}</div>
               <div className="al-placeholder-body">

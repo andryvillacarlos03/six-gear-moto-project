@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from "react";
 import { Link, usePage } from "@inertiajs/react";
+import { cn, can } from "@/tools/tools";
 import {
   ShieldCheck,
   UserCog,
-  KeyRound,
   ScrollText,
   Boxes,
   GitBranch,
@@ -16,16 +16,11 @@ import {
   PackageCheck,
   Undo2,
   ScanBarcode,
-  ShoppingCart,
   Repeat,
-  Receipt,
   Gauge,
   BellRing,
   TrendingUp,
   Table,
-  Settings2,
-  Percent,
-  DatabaseBackup,
   Wrench,
   ChevronDown,
   ChevronsLeft,
@@ -34,91 +29,68 @@ import {
   X,
 } from "lucide-react";
 
-// ---- helpers -------------------------------------------------------------
-
-function slugify(str) {
-  return str
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/(^-|-$)/g, "");
-}
-
-// ---- Data model: mirrors the 6 backend modules, in their real order ----
-// Each item gets a `href` derived from its module + item label, which is
-// what the Inertia <Link> below navigates to and what drives active state.
+// ---- Data model with permissions matching backend seeders ----
 const RAW_MODULES = [
   {
     label: "User & Access",
     icon: ShieldCheck,
+    routePrefix: "user-access",
     items: [
-      { label: "Role & Permission Control", icon: KeyRound },
-      { label: "User Account Administration", icon: UserCog },
-      { label: "Audit Trail Logs", icon: ScrollText },
+      { label: "User Account Administration", icon: UserCog, route: "users.index", permission: "manage_users" },
+      { label: "System Logs", icon: ScrollText, route: "system-logs.index", permission: "view_activity_logs" },
     ],
   },
   {
     label: "Inventory & Catalog",
     icon: Boxes,
+    routePrefix: "inventory",
     items: [
-      { label: "Parts Masterfile", icon: Boxes },
-      { label: "Compatibility Matrix", icon: GitBranch },
-      { label: "Category & Brand Setup", icon: Tags },
-      { label: "Stock Adjustment Ledger", icon: ClipboardEdit },
-      { label: "Barcode Generation", icon: Barcode },
+      { label: "Parts Masterfile", icon: Boxes, route: "inventory.master-file", permission: "view_catalog" },
+      { label: "Compatibility Matrix", icon: GitBranch, route: "inventory.compatibility-matrix", permission: "manage_compatibility" },
+      { label: "Category & Brand Setup", icon: Tags, route: "inventory.catalog-setup", permission: "view_catalog" },
+      { label: "Stock Adjustment Ledger", icon: ClipboardEdit, route: "inventory.stock-adjustments.index", permission: "adjust_stock" },
+      { label: "Barcode Generation", icon: Barcode, route: "inventory.barcode-generation", permission: "view_catalog" },
     ],
   },
   {
     label: "Procurement & Suppliers",
     icon: Truck,
+    routePrefix: "procurement",
     items: [
-      { label: "Supplier Directory", icon: BookUser },
-      { label: "Purchase Order Creation", icon: FileText },
-      { label: "Goods Receipt (Grx)", icon: PackageCheck },
-      { label: "Return to Vendor (RTV)", icon: Undo2 },
+      { label: "Supplier Directory", icon: BookUser, route: "supplier-directory.index", permission: "view_suppliers" },
+      { label: "Purchase Order Creation", icon: FileText, route: "purchase-orders.index", permission: "create_po" },
+      { label: "Goods Receipt (Grx)", icon: PackageCheck, route: "goods-receipt.index", permission: "receive_delivery" },
+      { label: "Return to Vendor (RTV)", icon: Undo2, route: "return-vendor.index", permission: "receive_delivery" },
     ],
   },
   {
     label: "Point of Sale",
     icon: ScanBarcode,
+    routePrefix: "pos",
     items: [
-      { label: "Cashiering Interface", icon: ScanBarcode },
-      { label: "Cart & Transaction", icon: ShoppingCart },
-      { label: "Returns & Exchanges", icon: Repeat },
-      { label: "Receipt Generation", icon: Receipt },
+      { label: "POS Terminal", icon: ScanBarcode, route: "pos.index", permission: "process_sales" },
+      { label: "Returns & Exchanges", icon: Repeat, route: "return-exchanges.index", permission: "process_returns" },
     ],
   },
   {
     label: "Analytics & Reporting",
     icon: Gauge,
+    routePrefix: "analytics",
     items: [
-      { label: "Executive Dashboard", icon: Gauge },
-      { label: "Reorder & Low Stock Alerts", icon: BellRing, badge: 6 },
-      { label: "Movement Analysis", icon: TrendingUp },
-      { label: "Sales Ledgers", icon: Table },
-    ],
-  },
-  {
-    label: "System Configuration",
-    icon: Settings2,
-    items: [
-      { label: "Store Profile", icon: Settings2 },
-      { label: "Discount & Tax Rules", icon: Percent },
-      { label: "Data Maintenance", icon: DatabaseBackup },
+      { label: "Executive Dashboard", icon: Gauge, route: "analytics.dashboard", permission: "view_reports" },
+      { label: "Reorder & Low Stock Alerts", icon: BellRing, route: "analytics.low-stock",permission: "view_reports" },
+      { label: "Movement Analysis", icon: TrendingUp, route: "analytics.movement", permission: "view_reports" },
+      { label: "Sales Ledgers", icon: Table, route: "analytics.sales-ledger", permission: "view_reports" },
     ],
   },
 ];
 
-export const MODULES = RAW_MODULES.map((mod) => ({
-  ...mod,
-  items: mod.items.map((item) => ({
-    ...item,
-    href: `/${slugify(mod.label)}/${slugify(item.label)}`,
-  })),
-}));
+export const MODULES = RAW_MODULES;
 
-function moduleOfHref(url) {
-  return MODULES.find((m) => m.items.some((i) => url === i.href || url?.startsWith(i.href + "/")))
-    ?.label;
+function moduleOfCurrentRoute(modules) {
+  const current = typeof route === "function" ? route().current() : null;
+  if (!current) return undefined;
+  return modules.find((m) => current.startsWith(`${m.routePrefix}.`))?.label;
 }
 
 export default function PartsShopSidebar({
@@ -128,28 +100,31 @@ export default function PartsShopSidebar({
   onCloseMobile = () => {},
   query = "",
 }) {
-  const { url } = usePage();
+  const { url, auth } = usePage().props;
+  const userPermissions = auth?.user?.permissions ?? [];
 
-  const isItemActive = (item) => url === item.href || url?.startsWith(item.href + "?");
+  // Filter modules and items using can() from tools.js
+  const permittedModules = RAW_MODULES.map((mod) => {
+    const items = mod.items.filter(
+      (item) => !item.permission || can(item.permission, userPermissions)
+    );
+    return { ...mod, items };
+  }).filter((mod) => mod.items.length > 0);
+
+  const isItemActive = (item) => (typeof route === "function" ? route().current(item.route) : false);
 
   const [openModules, setOpenModules] = useState(
-    () => new Set([moduleOfHref(url), "Point of Sale"].filter(Boolean))
+    () => new Set([moduleOfCurrentRoute(permittedModules), "Point of Sale"].filter(Boolean))
   );
   const [hoveredMod, setHoveredMod] = useState(null);
 
-  // The desktop "collapsed" rail state should never leak into the mobile
-  // drawer — the drawer is always shown fully expanded regardless of
-  // whatever collapsed/expanded state the desktop rail was last left in.
   const effectiveCollapsed = mobileOpen ? false : collapsed;
 
-  // Keep the module containing the active item expanded when the current
-  // Inertia page changes, without collapsing others.
   useEffect(() => {
-    const modLabel = moduleOfHref(url);
+    const modLabel = moduleOfCurrentRoute(permittedModules);
     if (modLabel) setOpenModules((prev) => new Set(prev).add(modLabel));
   }, [url]);
 
-  // Lock background scroll while the mobile drawer is open.
   useEffect(() => {
     if (!mobileOpen) return;
     const prevOverflow = document.body.style.overflow;
@@ -163,14 +138,16 @@ export default function PartsShopSidebar({
   const isSearching = q.length > 0;
 
   const visibleModules = isSearching
-    ? MODULES.map((mod) => {
-        const modMatches = mod.label.toLowerCase().includes(q);
-        const items = modMatches
-          ? mod.items
-          : mod.items.filter((i) => i.label.toLowerCase().includes(q));
-        return { ...mod, items };
-      }).filter((mod) => mod.items.length > 0)
-    : MODULES;
+    ? permittedModules
+        .map((mod) => {
+          const modMatches = mod.label.toLowerCase().includes(q);
+          const items = modMatches
+            ? mod.items
+            : mod.items.filter((i) => i.label.toLowerCase().includes(q));
+          return { ...mod, items };
+        })
+        .filter((mod) => mod.items.length > 0)
+    : permittedModules;
 
   const toggleModule = (label) => {
     setOpenModules((prev) => {
@@ -181,7 +158,7 @@ export default function PartsShopSidebar({
   };
 
   return (
-    <div className="psb-root">
+    <div className={cn("psb-root")}>
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap');
 
@@ -407,7 +384,6 @@ export default function PartsShopSidebar({
           flex-shrink: 0;
         }
 
-        /* Collapsed-state flyout: appears on hover/focus so items stay reachable */
         .psb-flyout {
           position: absolute;
           left: calc(100% + 8px);
@@ -447,7 +423,6 @@ export default function PartsShopSidebar({
         }
         .psb-collapse-btn:hover { color: var(--text); border-color: var(--amber-dim); }
 
-        /* Mobile: sidebar becomes a slide-in drawer regardless of collapsed state */
         @media (max-width: 880px) {
           .psb-sidebar {
             position: fixed;
@@ -473,24 +448,24 @@ export default function PartsShopSidebar({
       `}</style>
 
       <button
-        className="psb-backdrop"
+        className={cn("psb-backdrop")}
         aria-label="Close navigation"
         onClick={onCloseMobile}
       />
 
-      <aside className="psb-sidebar" aria-label="Primary">
-        <div className="psb-header">
-          <div className="psb-header-mark">
+      <aside className={cn("psb-sidebar")} aria-label="Primary">
+        <div className={cn("psb-header")}>
+          <div className={cn("psb-header-mark")}>
             <Wrench size={16} color="#e2a336" />
           </div>
           {!effectiveCollapsed && (
-            <div className="psb-header-text">
-              <div className="psb-title">Six Gear Moto</div>
-              <div className="psb-subtitle">BACK-OFFICE / RACK 01</div>
+            <div className={cn("psb-header-text")}>
+              <div className={cn("psb-title")}>Six Gear Moto</div>
+              <div className={cn("psb-subtitle")}>BACK-OFFICE / RACK 01</div>
             </div>
           )}
           <button
-            className="psb-mobile-close"
+            className={cn("psb-mobile-close")}
             onClick={onCloseMobile}
             aria-label="Close navigation"
           >
@@ -498,11 +473,11 @@ export default function PartsShopSidebar({
           </button>
         </div>
 
-        <nav className="psb-nav">
+        <nav className={cn("psb-nav")}>
           {visibleModules.length === 0 && (
-            <div className="psb-no-results">
+            <div className={cn("psb-no-results")}>
               <SearchX size={22} />
-              <span>No modules or screens match "{query}".</span>
+              <span>No accessible modules or screens match "{query}".</span>
             </div>
           )}
 
@@ -514,41 +489,41 @@ export default function PartsShopSidebar({
 
             return (
               <div
-                className="psb-group"
+                className={cn("psb-group")}
                 key={mod.label}
                 onMouseEnter={() => effectiveCollapsed && setHoveredMod(mod.label)}
                 onMouseLeave={() => effectiveCollapsed && setHoveredMod(null)}
               >
                 {effectiveCollapsed ? (
                   <Link
-                    href={mod.items[0]?.href}
-                    className="psb-group-btn"
+                    href={route(mod.items[0]?.route)}
+                    className={cn("psb-group-btn")}
                     onClick={onCloseMobile}
                     onFocus={() => setHoveredMod(mod.label)}
                     onBlur={() => setHoveredMod(null)}
                     title={mod.label}
                   >
-                    <span className="psb-group-icon">
+                    <span className={cn("psb-group-icon")}>
                       <ModIcon size={17} />
-                      {hasBadge && <span className="psb-dot" />}
+                      {hasBadge && <span className={cn("psb-dot")} />}
                     </span>
                   </Link>
                 ) : (
                   <button
-                    className="psb-group-btn"
+                    className={cn("psb-group-btn")}
                     onClick={() => toggleModule(mod.label)}
                     aria-expanded={isOpen}
                   >
-                    <span className="psb-group-icon">
+                    <span className={cn("psb-group-icon")}>
                       <ModIcon size={17} />
                     </span>
-                    <span className="psb-group-label">{mod.label}</span>
-                    <ChevronDown size={14} className={`psb-chevron ${isOpen ? "open" : "closed"}`} />
+                    <span className={cn("psb-group-label")}>{mod.label}</span>
+                    <ChevronDown size={14} className={cn("psb-chevron", isOpen ? "open" : "closed")} />
                   </button>
                 )}
 
                 {!effectiveCollapsed && isOpen && (
-                  <div className="psb-items">
+                  <div className={cn("psb-items")}>
                     {mod.items.map((item) => (
                       <ItemButton
                         key={item.label}
@@ -561,8 +536,8 @@ export default function PartsShopSidebar({
                 )}
 
                 {showFlyout && (
-                  <div className="psb-flyout" role="menu">
-                    <div className="psb-flyout-label">{mod.label}</div>
+                  <div className={cn("psb-flyout")} role="menu">
+                    <div className={cn("psb-flyout-label")}>{mod.label}</div>
                     {mod.items.map((item) => (
                       <ItemButton
                         key={item.label}
@@ -578,9 +553,9 @@ export default function PartsShopSidebar({
           })}
         </nav>
 
-        <div className="psb-footer">
+        <div className={cn("psb-footer")}>
           <button
-            className="psb-collapse-btn"
+            className={cn("psb-collapse-btn")}
             onClick={onToggleCollapsed}
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           >
@@ -597,14 +572,14 @@ function ItemButton({ item, isActive, onClick }) {
   const ItemIcon = item.icon;
   return (
     <Link
-      href={item.href}
-      className={`psb-item ${isActive ? "active" : ""}`}
+      href={route(item.route)}
+      className={cn("psb-item", isActive && "active")}
       onClick={onClick}
       aria-current={isActive ? "page" : undefined}
     >
-      <ItemIcon size={14} className="psb-item-icon" />
-      <span className="psb-item-label">{item.label}</span>
-      {item.badge && <span className="psb-badge">{item.badge}</span>}
+      <ItemIcon size={14} className={cn("psb-item-icon")} />
+      <span className={cn("psb-item-label")}>{item.label}</span>
+      {item.badge && <span className={cn("psb-badge")}>{item.badge}</span>}
     </Link>
   );
 }

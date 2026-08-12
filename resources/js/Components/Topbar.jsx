@@ -8,6 +8,7 @@ import {
   CircleUserRound,
   X,
 } from "lucide-react";
+import { router, Link } from "@inertiajs/react";
 
 export default function Topbar({
   onToggleNav = () => {},
@@ -15,14 +16,18 @@ export default function Topbar({
   alertCount = 0,
   alertSummary = "Reorder & Low Stock Alerts",
   shiftOpen = true,
-  userName = "J. Bautista",
-  userRole = "Cashier",
+  auth,
   searchValue = "",
   onSearchChange = () => {},
 }) {
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+
+  // Fallbacks applied in case auth object isn't fully loaded yet
+  const fullName = auth?.user
+  .name || "Guest";
+  const role = auth?.user?.roles || "Staff";
 
   return (
     <header className="tb-root">
@@ -215,6 +220,7 @@ export default function Topbar({
           align-items: center;
           gap: 8px;
           text-align: left;
+          text-decoration: none;
           padding: 8px;
           background: transparent;
           border: none;
@@ -222,6 +228,7 @@ export default function Topbar({
           color: var(--text);
           font-size: 12.5px;
           cursor: pointer;
+          box-sizing: border-box;
         }
         .tb-menu-item:hover { background: var(--surface); }
 
@@ -284,37 +291,7 @@ export default function Topbar({
           <Menu size={16} />
         </button>
 
-        <div className="tb-breadcrumb">
-          <span className="tb-crumb-module">{breadcrumb.moduleLabel}</span>
-          <ChevronRight size={13} className="tb-crumb-sep" />
-          <span className="tb-crumb-item">{breadcrumb.itemLabel}</span>
-        </div>
-
         <div className="tb-actions">
-          <div className="tb-popover-wrap">
-            <button
-              className="tb-icon-btn"
-              title="Alerts"
-              aria-label={`Alerts, ${alertCount} unread`}
-              aria-expanded={alertsOpen}
-              onClick={() => setAlertsOpen((o) => !o)}
-              onBlur={(e) => { if (!e.currentTarget.parentElement.contains(e.relatedTarget)) setAlertsOpen(false); }}
-            >
-              <BellRing size={16} />
-            </button>
-            {alertCount > 0 && <span className="tb-bell-badge">{alertCount}</span>}
-            {alertsOpen && (
-              <div className="tb-popover" role="menu">
-                <div className="tb-popover-title">Alerts</div>
-                <div className="tb-menu-item" style={{ cursor: "default" }}>
-                  {alertCount > 0
-                    ? `${alertCount} item${alertCount === 1 ? "" : "s"} in ${alertSummary}`
-                    : "You're all caught up."}
-                </div>
-              </div>
-            )}
-          </div>
-
           <div className="tb-popover-wrap">
             <button
               className="tb-profile"
@@ -327,16 +304,22 @@ export default function Topbar({
                 <CircleUserRound size={16} />
               </div>
               <div className="tb-profile-text">
-                <div className="tb-profile-name">{userName}</div>
-                <div className="tb-profile-role">{userRole}</div>
+                <div className="tb-profile-name">{fullName}</div>
+                <div className="tb-profile-role">{role}</div>
               </div>
               <ChevronDown size={13} color="var(--text-muted)" />
             </button>
             {profileOpen && (
               <div className="tb-popover" role="menu">
-                <div className="tb-popover-title">{userName} · {userRole}</div>
-                <button className="tb-menu-item">Switch user</button>
-                <button className="tb-menu-item">Sign out</button>
+                <div className="tb-popover-title">{fullName} · {role}</div>
+                <Link 
+                  href={route('profile.edit')} 
+                  className="tb-menu-item"
+                  onClick={() => setProfileOpen(false)}
+                >
+                  Profile
+                </Link>
+                <button className="tb-menu-item" onClick={() => {router.post(route('logout'));}}>Sign out</button>
               </div>
             )}
           </div>

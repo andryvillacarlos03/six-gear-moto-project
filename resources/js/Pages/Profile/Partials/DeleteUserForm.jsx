@@ -1,11 +1,6 @@
-import DangerButton from '@/Components/DangerButton';
-import InputError from '@/Components/InputError';
-import InputLabel from '@/Components/InputLabel';
-import Modal from '@/Components/Modal';
-import SecondaryButton from '@/Components/SecondaryButton';
-import TextInput from '@/Components/TextInput';
 import { useForm } from '@inertiajs/react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Trash2, AlertTriangle } from 'lucide-react';
 
 export default function DeleteUserForm({ className = '' }) {
     const [confirmingUserDeletion, setConfirmingUserDeletion] = useState(false);
@@ -33,7 +28,7 @@ export default function DeleteUserForm({ className = '' }) {
         destroy(route('profile.destroy'), {
             preserveScroll: true,
             onSuccess: () => closeModal(),
-            onError: () => passwordInput.current.focus(),
+            onError: () => passwordInput.current?.focus(),
             onFinish: () => reset(),
         });
     };
@@ -45,76 +40,110 @@ export default function DeleteUserForm({ className = '' }) {
         reset();
     };
 
-    return (
-        <section className={`space-y-6 ${className}`}>
-            <header>
-                <h2 className="text-lg font-medium text-gray-900">
-                    Delete Account
-                </h2>
+    useEffect(() => {
+        if (!confirmingUserDeletion) return;
 
-                <p className="mt-1 text-sm text-gray-600">
-                    Once your account is deleted, all of its resources and data
-                    will be permanently deleted. Before deleting your account,
-                    please download any data or information that you wish to
-                    retain.
-                </p>
+        const timer = setTimeout(() => passwordInput.current?.focus(), 0);
+        const onKeyDown = (e) => {
+            if (e.key === 'Escape') closeModal();
+        };
+        document.addEventListener('keydown', onKeyDown);
+
+        return () => {
+            clearTimeout(timer);
+            document.removeEventListener('keydown', onKeyDown);
+        };
+    }, [confirmingUserDeletion]);
+
+    return (
+        <section className={className}>
+            <header className="prf-section-header">
+                <Trash2 size={16} />
+                <div>
+                    <h2 className="prf-section-title">Delete account</h2>
+                    <p className="prf-section-desc">
+                        Once your account is deleted, all of its resources and
+                        data will be permanently deleted. Before deleting your
+                        account, please download any data or information that
+                        you wish to retain.
+                    </p>
+                </div>
             </header>
 
-            <DangerButton onClick={confirmUserDeletion}>
-                Delete Account
-            </DangerButton>
+            <button
+                type="button"
+                className="prf-btn prf-btn-danger"
+                onClick={confirmUserDeletion}
+            >
+                <Trash2 size={14} /> Delete account
+            </button>
 
-            <Modal show={confirmingUserDeletion} onClose={closeModal}>
-                <form onSubmit={deleteUser} className="p-6">
-                    <h2 className="text-lg font-medium text-gray-900">
-                        Are you sure you want to delete your account?
-                    </h2>
+            {confirmingUserDeletion && (
+                <div className="prf-modal-overlay" onMouseDown={closeModal}>
+                    <div
+                        className="prf-modal"
+                        onMouseDown={(e) => e.stopPropagation()}
+                    >
+                        <form onSubmit={deleteUser}>
+                            <div className="prf-section-header" style={{ marginBottom: 6 }}>
+                                <AlertTriangle size={16} />
+                                <div>
+                                    <h2 className="prf-modal-title">
+                                        Are you sure you want to delete your
+                                        account?
+                                    </h2>
+                                </div>
+                            </div>
+                            <p className="prf-modal-desc">
+                                Once your account is deleted, all of its
+                                resources and data will be permanently
+                                deleted. Please enter your password to confirm
+                                you would like to permanently delete your
+                                account.
+                            </p>
 
-                    <p className="mt-1 text-sm text-gray-600">
-                        Once your account is deleted, all of its resources and
-                        data will be permanently deleted. Please enter your
-                        password to confirm you would like to permanently delete
-                        your account.
-                    </p>
+                            <div className="prf-field">
+                                <label className="prf-label sr-only" htmlFor="password">
+                                    Password
+                                </label>
+                                <input
+                                    id="password"
+                                    type="password"
+                                    ref={passwordInput}
+                                    value={data.password}
+                                    onChange={(e) =>
+                                        setData('password', e.target.value)
+                                    }
+                                    className="prf-input"
+                                    placeholder="Password"
+                                />
+                                {errors.password && (
+                                    <p className="prf-error">
+                                        {errors.password}
+                                    </p>
+                                )}
+                            </div>
 
-                    <div className="mt-6">
-                        <InputLabel
-                            htmlFor="password"
-                            value="Password"
-                            className="sr-only"
-                        />
-
-                        <TextInput
-                            id="password"
-                            type="password"
-                            name="password"
-                            ref={passwordInput}
-                            value={data.password}
-                            onChange={(e) =>
-                                setData('password', e.target.value)
-                            }
-                            className="mt-1 block w-3/4"
-                            isFocused
-                            placeholder="Password"
-                        />
-
-                        <InputError
-                            message={errors.password}
-                            className="mt-2"
-                        />
+                            <div className="prf-modal-actions">
+                                <button
+                                    type="button"
+                                    className="prf-btn prf-btn-secondary"
+                                    onClick={closeModal}
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="submit"
+                                    className="prf-btn prf-btn-danger"
+                                    disabled={processing}
+                                >
+                                    Delete account
+                                </button>
+                            </div>
+                        </form>
                     </div>
-
-                    <div className="mt-6 flex justify-end">
-                        <SecondaryButton onClick={closeModal}>
-                            Cancel
-                        </SecondaryButton>
-
-                        <DangerButton className="ms-3" disabled={processing}>
-                            Delete Account
-                        </DangerButton>
-                    </div>
-                </form>
-            </Modal>
+                </div>
+            )}
         </section>
     );
 }

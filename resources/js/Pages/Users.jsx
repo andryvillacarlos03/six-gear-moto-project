@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from "react";
+import { Head, router } from "@inertiajs/react";
 import {
   Users,
   UserCheck,
@@ -20,56 +21,54 @@ import {
   ChevronRight,
   ArrowUp,
   ArrowDown,
+  UserCog,
+  ClipboardEdit,
+  ScanBarcode,
+  AlertTriangle,
 } from "lucide-react";
 import AdminLayout from "@/Layouts/AdminLayout";
+import CreateUserModal from "@/Components/user/CreateNewUserForm";
+import EditUserModal from "@/Components/user/EditUserInfo";
+import { flashModal,timeAgo, getInitials, pluralize } from "@/tools/tools";
 
-// ---- Sample data — presentational only ----------------------------------
-const KPIS = [
-  { id: "total", label: "Total Users", value: 24, delta: "+3 this month", trend: "up", icon: Users },
-  { id: "active", label: "Active Now", value: 18, delta: "75% of roster", trend: "up", icon: UserCheck },
-  { id: "new", label: "New This Month", value: 5, delta: "Onboarded in July", trend: "up", icon: UserPlus },
-  { id: "suspended", label: "Suspended", value: 2, delta: "Access revoked", trend: "down", icon: UserX },
-];
-
-const ROLES = ["Admin", "Store Manager", "Cashier", "Inventory Clerk", "Auditor"];
 const SORTS = ["Name (A–Z)", "Recently Active", "Date Added (Newest)"];
-
-// Rough recency ranking for the "Recently Active" sort (lower = more recent)
-const LAST_ACTIVE_RANK = {
-  "Just now": 0,
-  "3 min ago": 1,
-  "12 min ago": 2,
-  "40 min ago": 3,
-  "1 hr ago": 4,
-  "14 days ago": 5,
-  "Never signed in": 6,
-};
-
-const USERS = [
-  { id: "u1", name: "Jenna Bautista", email: "jenna.bautista@motoparts.ph", role: "Cashier", status: "active", lastActive: "3 min ago", added: "Jan 12, 2025", initials: "JB" },
-  { id: "u2", name: "Miko Alvarez", email: "mico.alvarez@motoparts.ph", role: "Inventory Clerk", status: "active", lastActive: "12 min ago", added: "Feb 03, 2025", initials: "MA" },
-  { id: "u3", name: "Rhea Dizon", email: "rhea.dizon@motoparts.ph", role: "Store Manager", status: "active", lastActive: "1 hr ago", added: "Nov 18, 2024", initials: "RD" },
-  { id: "u4", name: "Carlo Ventura", email: "carlo.ventura@motoparts.ph", role: "Admin", status: "active", lastActive: "Just now", added: "Aug 02, 2024", initials: "CV" },
-  { id: "u5", name: "Pia Santos", email: "pia.santos@motoparts.ph", role: "Auditor", status: "pending", lastActive: "Never signed in", added: "Jul 21, 2026", initials: "PS" },
-  { id: "u6", name: "Tonyo Reyes", email: "tonyo.reyes@motoparts.ph", role: "Cashier", status: "suspended", lastActive: "14 days ago", added: "May 09, 2025", initials: "TR" },
-  { id: "u7", name: "Lita Fernandez", email: "lita.fernandez@motoparts.ph", role: "Inventory Clerk", status: "active", lastActive: "40 min ago", added: "Mar 27, 2025", initials: "LF" },
-  { id: "u8", name: "Dindo Cruz", email: "dindo.cruz@motoparts.ph", role: "Cashier", status: "pending", lastActive: "Never signed in", added: "Jul 24, 2026", initials: "DC" },
-];
 
 const STATUS_META = {
   active: { label: "Active", color: "var(--green)" },
-  pending: { label: "Pending", color: "var(--amber)" },
   suspended: { label: "Suspended", color: "var(--rust)" },
 };
 
-const TABS = [
-  { id: "all", label: "All", count: USERS.length },
-  { id: "active", label: "Active", count: USERS.filter((u) => u.status === "active").length },
-  { id: "pending", label: "Pending", count: USERS.filter((u) => u.status === "pending").length },
-  { id: "suspended", label: "Suspended", count: USERS.filter((u) => u.status === "suspended").length },
-];
+// Maps a role's display name (as returned by the `roles` table) to the icon
+// used to represent it, both in the role filter and in the create-user
+// modal. Anything not in this list still renders — just with a generic
+// key icon — so a new role added on the backend never breaks the UI.
+const ROLE_ICONS = {
+  "Super Admin": ShieldCheck,
+  "Store Manager": UserCog,
+  "Inventory Clerk": ClipboardEdit,
+  "Cashier": ScanBarcode,
+};
+const DEFAULT_ROLE_ICON = KeyRound;
+const iconForRole = (name) => ROLE_ICONS[name] || DEFAULT_ROLE_ICON;
 
-export default function UsersList() {
+// ---- helpers --------------------------------------------------------------
+
+function formatDateAdded(iso) {
+  if (!iso) return "—";
+  return new Date(iso).toLocaleDateString("en-US", {
+    month: "short",
+    day: "2-digit",
+    year: "numeric",
+  });
+}
+
+function goToPage(url) {
+  if (!url) return;
+  router.get(url, {}, { preserveState: true, preserveScroll: true, replace: true });
+}
+
+export default function UsersList({ users, roles }) {
+
   const [activeTab, setActiveTab] = useState("all");
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(() => new Set());
@@ -77,6 +76,90 @@ export default function UsersList() {
   const [checkedRoles, setCheckedRoles] = useState(() => new Set());
   const [sortBy, setSortBy] = useState(SORTS[1]);
   const [sortDir, setSortDir] = useState("desc");
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingUser, setEditingUser] = useState(null); // user object being edited, or null
+
+  // Role name -> role id, so a user's existing role(s) can be resolved to the
+  // `value` the edit modal's select expects (the backend role list is the
+  // source of truth for ids; a user's own record only carries role names).
+  const roleIdByName = useMemo(() => {
+    const map = new Map();
+    (roles || []).forEach((r) => map.set(r.name, r.id));
+    return map;
+  }, [roles]);
+
+  // Normalize the raw rows from this page of the paginator into the shape
+  // the table/sorting logic wants (initials, relative time, sortable ms, etc).
+  const usersData = useMemo(() => {
+    return (users?.data || []).map((u) => ({
+      id: u.id,
+      name: u.name,
+      email: u.email,
+      initials: getInitials(u.name),
+      roles: u.roles || [],
+      rolesLabel: (u.roles || []).join(", ") || "—",
+      // Edit modal only supports a single role selection, so use the first
+      // one on the user's record as the current value.
+      roleValue: roleIdByName.get((u.roles || [])[0]) ?? "",
+      status: u.status,
+      lastActiveDisplay: timeAgo(u.last_active),
+      lastActiveMs: u.last_active ? new Date(u.last_active.replace(" ", "T")).getTime() : -Infinity,
+      dateAddedDisplay: formatDateAdded(u.date_added),
+      dateAddedMs: u.date_added ? new Date(u.date_added).getTime() : 0,
+    }));
+  }, [users?.data, roleIdByName]);
+
+  // Role filter options come from the full role list the backend sends
+  // (`roles`), so the filter always shows every role that exists — not just
+  // the ones that happen to appear on the current page of users. Falls back
+  // to whatever's actually loaded if that prop isn't there for some reason.
+  const roleOptions = useMemo(() => {
+    if (roles && roles.length) {
+      return roles.map((r) => r.name).sort();
+    }
+    const set = new Set();
+    usersData.forEach((u) => u.roles.forEach((r) => set.add(r)));
+    return Array.from(set).sort();
+  }, [usersData, roles]);
+
+  // Same backend role list, reshaped into what CreateUserModal (and
+  // EditUserModal) expects: a stable `value` (the role id, so the form
+  // posts an id not a label), a `label` to display, and an icon so it
+  // echoes the rest of the app.
+  const modalRoles = useMemo(() => {
+    return (roles || []).map((r) => ({
+      value: r.id,
+      label: r.name,
+      icon: iconForRole(r.name),
+    }));
+  }, [roles]);
+
+  const tabs = useMemo(() => ([
+    { id: "all", label: "All", count: usersData.length },
+    { id: "active", label: "Active", count: usersData.filter((u) => u.status === "active").length },
+    { id: "suspended", label: "Suspended", count: usersData.filter((u) => u.status === "suspended").length },
+  ]), [usersData]);
+
+  // KPI numbers reflect the rows currently loaded on this page (the API only
+  // hands over one page of users at a time). "Total Users" is the one figure
+  // that can honestly use the paginator's grand total.
+  const kpis = useMemo(() => {
+    const total = users?.total ?? usersData.length;
+    const activeCount = usersData.filter((u) => u.status === "active").length;
+    const suspendedCount = usersData.filter((u) => u.status === "suspended").length;
+    const now = new Date();
+    const newThisMonth = usersData.filter((u) => {
+      const d = new Date(u.dateAddedMs);
+      return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
+    }).length;
+
+    return [
+      { id: "total", label: "Total Users", value: total, delta: `${usersData.length} loaded on this page`, trend: "up", icon: Users },
+      { id: "active", label: "Active Now", value: activeCount, delta: `${usersData.length ? Math.round((activeCount / usersData.length) * 100) : 0}% of loaded users`, trend: "up", icon: UserCheck },
+      { id: "new", label: "New This Month", value: newThisMonth, delta: now.toLocaleDateString("en-US", { month: "long" }), trend: "up", icon: UserPlus },
+      { id: "suspended", label: "Suspended", value: suspendedCount, delta: "Access revoked", trend: "down", icon: UserX },
+    ];
+  }, [usersData, users?.total]);
 
   const toggleRole = (role) =>
     setCheckedRoles((prev) => {
@@ -95,9 +178,9 @@ export default function UsersList() {
     }
   };
 
-  // ---- Actual filtering + sorting of the table rows ----------------------
+  // ---- Filtering + sorting of the rows loaded on this page ----------------
   const filteredUsers = useMemo(() => {
-    let rows = USERS.slice();
+    let rows = usersData.slice();
 
     if (activeTab !== "all") {
       rows = rows.filter((u) => u.status === activeTab);
@@ -106,12 +189,12 @@ export default function UsersList() {
     const q = query.trim().toLowerCase();
     if (q) {
       rows = rows.filter(
-        (u) => u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q)
+        (u) => u.name.toLowerCase().includes(q) || u.rolesLabel.toLowerCase().includes(q)
       );
     }
 
     if (checkedRoles.size > 0) {
-      rows = rows.filter((u) => checkedRoles.has(u.role));
+      rows = rows.filter((u) => u.roles.some((r) => checkedRoles.has(r)));
     }
 
     rows.sort((a, b) => {
@@ -120,20 +203,18 @@ export default function UsersList() {
         return sortDir === "asc" ? cmp : -cmp;
       }
       if (sortBy === "Recently Active") {
-        const rankA = LAST_ACTIVE_RANK[a.lastActive] ?? 99;
-        const rankB = LAST_ACTIVE_RANK[b.lastActive] ?? 99;
-        const cmp = rankA - rankB; // ascending rank = most recent first
+        const cmp = b.lastActiveMs - a.lastActiveMs; // most recent first
         return sortDir === "desc" ? cmp : -cmp;
       }
       if (sortBy === "Date Added (Newest)") {
-        const cmp = new Date(b.added) - new Date(a.added); // newest first
+        const cmp = b.dateAddedMs - a.dateAddedMs; // newest first
         return sortDir === "desc" ? cmp : -cmp;
       }
       return 0;
     });
 
     return rows;
-  }, [activeTab, query, checkedRoles, sortBy, sortDir]);
+  }, [usersData, activeTab, query, checkedRoles, sortBy, sortDir]);
 
   const allChecked = filteredUsers.length > 0 && filteredUsers.every((u) => selected.has(u.id));
   const someChecked = filteredUsers.some((u) => selected.has(u.id)) && !allChecked;
@@ -168,8 +249,118 @@ export default function UsersList() {
     setActiveTab("all");
   };
 
+  // ---- Row-level actions, now routed through flashModal --------------------
+
+  const handleToggleUserStatus = (id, currentStatus) => {
+    setOpenMenu(null);
+
+    const nextStatus = currentStatus === "suspended" ? "active" : "suspended";
+    const isSuspending = nextStatus === "suspended";
+
+    flashModal.confirmAction({
+      identifier: { user: id },
+      routeName: "users.update-status",
+      method: "patch",
+      data: { status: nextStatus },
+      title: isSuspending ? "Suspend this user?" : "Reactivate this user?",
+      description: isSuspending
+        ? "They'll immediately lose access to every branch terminal until reactivated."
+        : "They'll regain access to their account right away.",
+      confirmIcon: isSuspending ? <ShieldOff size={22} /> : <ShieldCheck size={22} />,
+      confirmText: isSuspending ? "Suspend" : "Reactivate",
+      accentColor: isSuspending ? "#c4552c" : "#0f172a",
+    });
+  };
+
+  const handleUserInfoView = (id) => {
+    setOpenMenu(null);
+    router.get(route('users.view', { user: id }));
+  };
+
+  // Opens the edit-role modal for a given row (name/email are read-only
+  // there; only the role select is editable).
+  const handleEditUser = (u) => {
+    setOpenMenu(null);
+    setEditingUser(u);
+  };
+
+  const handleResetPassword = (id, name) => {
+    setOpenMenu(null);
+
+    flashModal.confirmAction({
+      identifier: { user: id },
+      routeName: "users.reset-password-link",
+      method: "post",
+      title: "Send password reset link?",
+      description: `${name || "This user"} will get an email with a link to set a new password. Their current password stays active until they use it.`,
+      confirmIcon: <KeyRound size={22} />,
+      confirmText: "Send link",
+      accentColor: "#0f172a",
+    });
+  };
+
+  const handleSingleDelete = (id, name) => {
+    setOpenMenu(null);
+
+    flashModal.confirmDelete({
+      identifier: { user: id },
+      routeName: "users.destroy",
+      title: "Remove this user?",
+      description: `This will permanently delete ${name || "this user"}'s account. This action cannot be undone.`,
+      confirmIcon: <Trash2 size={22} />,
+      errorIcon: <AlertTriangle size={22} />,
+      confirmText: "Yes, delete",
+    });
+
+    setSelected((prev) => {
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
+  };
+
+  // ---- Bulk actions, also routed through flashModal -------------------------
+
+  const handleBulkStatusChange = (status) => {
+    const ids = Array.from(selected);
+    if (!ids.length) return;
+
+    const isSuspending = status === "suspended";
+
+    flashModal.confirmBulkAction({
+      ids,
+      routeName: "users.bulk-status",
+      method: "patch",
+      data: { status },
+      title: isSuspending ? "Suspend selected users?" : "Activate selected users?",
+      description: `This will ${isSuspending ? "revoke" : "restore"} access for ${ids.length} ${pluralize(ids.length, "user")}.`,
+      confirmIcon: isSuspending ? <ShieldOff size={22} /> : <ShieldCheck size={22} />,
+      confirmText: isSuspending ? "Suspend all" : "Activate all",
+      accentColor: isSuspending ? "#c4552c" : "#0f172a",
+      onSuccess: () => setSelected(new Set()),
+    });
+  };
+
+  const handleBulkDelete = () => {
+    const ids = Array.from(selected);
+    if (!ids.length) return;
+
+    flashModal.confirmBulkAction({
+      ids,
+      routeName: "users.bulk-destroy",
+      method: "delete",
+      title: "Remove selected users?",
+      description: `This will permanently delete ${ids.length} ${pluralize(ids.length, "user")}. This action cannot be undone.`,
+      confirmIcon: <Trash2 size={22} />,
+      confirmText: "Yes, delete all",
+      accentColor: "#d33",
+      onSuccess: () => setSelected(new Set()),
+    });
+  };
+
   return (
     <div className="ul-root">
+      <Head title="Users"/>
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap');
 
@@ -558,7 +749,6 @@ export default function UsersList() {
           flex-shrink: 0;
         }
         .ul-user-name { font-weight: 600; color: var(--text); }
-        .ul-user-email { font-size: 11.5px; color: var(--text-muted); margin-top: 1px; }
 
         .ul-role-badge {
           font-family: 'JetBrains Mono', monospace;
@@ -673,7 +863,7 @@ export default function UsersList() {
             Manage staff accounts, roles, and access across every branch terminal.
           </div>
         </div>
-        <button className="ul-btn-primary">
+        <button className="ul-btn-primary" onClick={() => setModalOpen(true)}>
           <Plus size={16} />
           Add User
         </button>
@@ -681,7 +871,7 @@ export default function UsersList() {
 
       {/* KPI cards */}
       <div className="ul-kpis">
-        {KPIS.map((k) => {
+        {kpis.map((k) => {
           const Icon = k.icon;
           const TrendIcon = k.trend === "up" ? ArrowUp : k.trend === "down" ? ArrowDown : null;
           return (
@@ -704,7 +894,7 @@ export default function UsersList() {
 
       {/* Status tabs */}
       <div className="ul-tabs">
-        {TABS.map((t) => (
+        {tabs.map((t) => (
           <button
             key={t.id}
             className={`ul-tab ${activeTab === t.id ? "active" : ""}`}
@@ -716,14 +906,14 @@ export default function UsersList() {
         ))}
       </div>
 
-      {/* Filter bar — now actually filters the table below */}
+      {/* Filter bar — filters/sorts the rows loaded on the current page */}
       <div className="ul-filters">
         <div className="ul-filters-row">
           <div className="ul-search">
             <Search size={14} />
             <input
               type="text"
-              placeholder="Search by name or email..."
+              placeholder="Search by name or role..."
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               aria-label="Search users"
@@ -742,7 +932,7 @@ export default function UsersList() {
             </button>
             {openMenu === "role" && (
               <div className="ul-panel">
-                {ROLES.map((r) => (
+                {roleOptions.map((r) => (
                   <button key={r} className="ul-panel-check" onClick={() => toggleRole(r)}>
                     <span className={`ul-checkbox ${checkedRoles.has(r) ? "checked" : ""}`}>
                       {checkedRoles.has(r) && "✓"}
@@ -805,11 +995,17 @@ export default function UsersList() {
       {/* Bulk action bar */}
       {selected.size > 0 && (
         <div className="ul-bulk-bar">
-          <span><strong>{selected.size}</strong> user{selected.size > 1 ? "s" : ""} selected</span>
+          <span><strong>{selected.size}</strong> {pluralize(selected.size, "user")} selected</span>
           <div className="ul-bulk-actions">
-            <button><ShieldCheck size={13} /> Activate</button>
-            <button><ShieldOff size={13} /> Suspend</button>
-            <button className="danger"><Trash2 size={13} /> Remove</button>
+            <button onClick={() => handleBulkStatusChange("active")}>
+              <ShieldCheck size={13} /> Activate
+            </button>
+            <button onClick={() => handleBulkStatusChange("suspended")}>
+              <ShieldOff size={13} /> Suspend
+            </button>
+            <button className="danger" onClick={handleBulkDelete}>
+              <Trash2 size={13} /> Remove
+            </button>
           </div>
         </div>
       )}
@@ -871,7 +1067,7 @@ export default function UsersList() {
             )}
             {filteredUsers.map((u) => {
               const isChecked = selected.has(u.id);
-              const meta = STATUS_META[u.status];
+              const meta = STATUS_META[u.status] || { label: u.status, color: "var(--text-muted)" };
               return (
                 <tr key={u.id} className={isChecked ? "selected" : ""}>
                   <td>
@@ -887,23 +1083,24 @@ export default function UsersList() {
                     </span>
                   </td>
                   <td>
-                    <div className="ul-user-cell">
+                    <div
+                      className="ul-user-cell"
+                      style={{ cursor: "pointer" }}
+                      onClick={() => handleUserInfoView(u.id)}
+                    >
                       <div className="ul-avatar">{u.initials}</div>
-                      <div>
-                        <div className="ul-user-name">{u.name}</div>
-                        <div className="ul-user-email">{u.email}</div>
-                      </div>
+                      <div className="ul-user-name">{u.name}</div>
                     </div>
                   </td>
-                  <td><span className="ul-role-badge">{u.role}</span></td>
+                  <td><span className="ul-role-badge">{u.rolesLabel}</span></td>
                   <td>
                     <span className="ul-status" style={{ color: meta.color }}>
                       <span className="ul-status-dot" style={{ background: meta.color }} />
                       {meta.label}
                     </span>
                   </td>
-                  <td className="ul-muted">{u.lastActive}</td>
-                  <td className="ul-muted">{u.added}</td>
+                  <td className="ul-muted">{u.lastActiveDisplay}</td>
+                  <td className="ul-muted">{u.dateAddedDisplay}</td>
                   <td>
                     <div className="ul-row-menu-wrap">
                       <button
@@ -915,14 +1112,23 @@ export default function UsersList() {
                       </button>
                       {openMenu === u.id && (
                         <div className="ul-row-menu" role="menu">
-                          <button><Pencil size={13} /> Edit details</button>
-                          <button><KeyRound size={13} /> Reset password</button>
+                          <button onClick={() => handleUserInfoView(u.id)}><UserCog size={13} /> View user info</button>
+                          <button onClick={() => handleEditUser(u)}><Pencil size={13} /> Edit details</button>
+                          <button onClick={() => handleResetPassword(u.id, u.name)}>
+                            <KeyRound size={13} /> Reset password
+                          </button>
                           {u.status === "suspended" ? (
-                            <button><ShieldCheck size={13} /> Reactivate</button>
+                            <button onClick={() => handleToggleUserStatus(u.id, u.status)}>
+                              <ShieldCheck size={13} /> Reactivate
+                            </button>
                           ) : (
-                            <button><ShieldOff size={13} /> Suspend access</button>
+                            <button onClick={() => handleToggleUserStatus(u.id, u.status)}>
+                              <ShieldOff size={13} /> Suspend access
+                            </button>
                           )}
-                          <button className="danger"><Trash2 size={13} /> Remove user</button>
+                          <button className="danger" onClick={() => handleSingleDelete(u.id, u.name)}>
+                            <Trash2 size={13} /> Remove user
+                          </button>
                         </div>
                       )}
                     </div>
@@ -933,17 +1139,82 @@ export default function UsersList() {
           </tbody>
         </table>
 
+        {/* Real pagination, driven by the backend's paginator */}
         <div className="ul-pagination">
-          <span>Showing {filteredUsers.length} of {USERS.length} users</span>
+          <span>Showing {users?.from ?? 0}–{users?.to ?? 0} of {users?.total ?? 0} users</span>
           <div className="ul-page-btns">
-            <button className="ul-page-btn" disabled><ChevronLeft size={14} /></button>
-            <button className="ul-page-btn active">1</button>
-            <button className="ul-page-btn" disabled><ChevronRight size={14} /></button>
+            {(users?.links || []).map((link, idx) => {
+              const isPrev = link.label.includes("Previous");
+              const isNext = link.label.includes("Next");
+              if (isPrev) {
+                return (
+                  <button
+                    key={idx}
+                    className="ul-page-btn"
+                    disabled={!link.url}
+                    onClick={() => goToPage(link.url)}
+                    aria-label="Previous page"
+                  >
+                    <ChevronLeft size={14} />
+                  </button>
+                );
+              }
+              if (isNext) {
+                return (
+                  <button
+                    key={idx}
+                    className="ul-page-btn"
+                    disabled={!link.url}
+                    onClick={() => goToPage(link.url)}
+                    aria-label="Next page"
+                  >
+                    <ChevronRight size={14} />
+                  </button>
+                );
+              }
+              return (
+                <button
+                  key={idx}
+                  className={`ul-page-btn ${link.active ? "active" : ""}`}
+                  disabled={!link.url}
+                  onClick={() => goToPage(link.url)}
+                >
+                  {link.label}
+                </button>
+              );
+            })}
           </div>
         </div>
       </div>
+
+      {/* Create-user modal, opened from the "Add User" button above */}
+      {modalOpen && (
+        <CreateUserModal
+          open={modalOpen}
+          onClose={() => setModalOpen(false)}
+          onCreated={() => {
+            router.reload({ only: ["users"] });
+            flashModal.toast("User created successfully");
+          }}
+          roles={modalRoles}
+          submitUrl={route("users.store")}
+        />
+      )}
+
+      {/* Edit-user modal, opened from a row's "Edit details" action.
+          Email is shown read-only; only the role select can change. */}
+      {editingUser && (
+        <EditUserModal
+          open={!!editingUser}
+          onClose={() => setEditingUser(null)}
+          user={editingUser}
+          roles={modalRoles}
+          routeName="users.update-role"
+          onSaved={() => router.reload({ only: ["users"] })}
+        />
+      )}
     </div>
   );
 }
 
-UsersList.layout = (page) => <AdminLayout children={page}/>
+UsersList.layout = (page) => <AdminLayout children={page} />;

@@ -1,14 +1,15 @@
-import InputError from '@/Components/InputError';
-import InputLabel from '@/Components/InputLabel';
-import PrimaryButton from '@/Components/PrimaryButton';
-import TextInput from '@/Components/TextInput';
 import { Transition } from '@headlessui/react';
 import { useForm } from '@inertiajs/react';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
+import { Lock, Eye, EyeOff, CheckCircle2 } from 'lucide-react';
 
 export default function UpdatePasswordForm({ className = '' }) {
     const passwordInput = useRef();
     const currentPasswordInput = useRef();
+
+    const [showCurrent, setShowCurrent] = useState(false);
+    const [showNew, setShowNew] = useState(false);
+    const [showConfirm, setShowConfirm] = useState(false);
 
     const {
         data,
@@ -46,83 +47,129 @@ export default function UpdatePasswordForm({ className = '' }) {
 
     return (
         <section className={className}>
-            <header>
-                <h2 className="text-lg font-medium text-gray-900">
-                    Update Password
-                </h2>
-
-                <p className="mt-1 text-sm text-gray-600">
-                    Ensure your account is using a long, random password to stay
-                    secure.
-                </p>
+            <header className="prf-section-header">
+                <Lock size={16} />
+                <div>
+                    <h2 className="prf-section-title">Update password</h2>
+                    <p className="prf-section-desc">
+                        Ensure your account is using a long, random password to
+                        stay secure.
+                    </p>
+                </div>
             </header>
 
-            <form onSubmit={updatePassword} className="mt-6 space-y-6">
-                <div>
-                    <InputLabel
-                        htmlFor="current_password"
-                        value="Current Password"
-                    />
-
-                    <TextInput
-                        id="current_password"
-                        ref={currentPasswordInput}
-                        value={data.current_password}
-                        onChange={(e) =>
-                            setData('current_password', e.target.value)
-                        }
-                        type="password"
-                        className="mt-1 block w-full"
-                        autoComplete="current-password"
-                    />
-
-                    <InputError
-                        message={errors.current_password}
-                        className="mt-2"
-                    />
+            <form onSubmit={updatePassword} className="prf-form">
+                <div className="prf-field">
+                    <label className="prf-label" htmlFor="current_password">
+                        Current password
+                    </label>
+                    <div className="prf-password-field">
+                        <input
+                            id="current_password"
+                            ref={currentPasswordInput}
+                            value={data.current_password}
+                            onChange={(e) =>
+                                setData('current_password', e.target.value)
+                            }
+                            type={showCurrent ? 'text' : 'password'}
+                            className="prf-input"
+                            autoComplete="current-password"
+                        />
+                        <button
+                            type="button"
+                            className="prf-password-toggle"
+                            onClick={() => setShowCurrent((v) => !v)}
+                            tabIndex={-1}
+                        >
+                            {showCurrent ? <EyeOff size={14} /> : <Eye size={14} />}
+                        </button>
+                    </div>
+                    {errors.current_password && (
+                        <p className="prf-error">{errors.current_password}</p>
+                    )}
                 </div>
 
-                <div>
-                    <InputLabel htmlFor="password" value="New Password" />
+                <div className="prf-field-row prf-field-row-2">
+                    <div className="prf-field">
+                        <label className="prf-label" htmlFor="password">
+                            New password
+                        </label>
+                        <div className="prf-password-field">
+                            <input
+                                id="password"
+                                ref={passwordInput}
+                                value={data.password}
+                                onChange={(e) =>
+                                    setData('password', e.target.value)
+                                }
+                                type={showNew ? 'text' : 'password'}
+                                className="prf-input"
+                                autoComplete="new-password"
+                            />
+                            <button
+                                type="button"
+                                className="prf-password-toggle"
+                                onClick={() => setShowNew((v) => !v)}
+                                tabIndex={-1}
+                            >
+                                {showNew ? <EyeOff size={14} /> : <Eye size={14} />}
+                            </button>
+                        </div>
+                        {errors.password && (
+                            <p className="prf-error">{errors.password}</p>
+                        )}
+                    </div>
 
-                    <TextInput
-                        id="password"
-                        ref={passwordInput}
-                        value={data.password}
-                        onChange={(e) => setData('password', e.target.value)}
-                        type="password"
-                        className="mt-1 block w-full"
-                        autoComplete="new-password"
-                    />
-
-                    <InputError message={errors.password} className="mt-2" />
+                    <div className="prf-field">
+                        <label
+                            className="prf-label"
+                            htmlFor="password_confirmation"
+                        >
+                            Confirm password
+                        </label>
+                        <div className="prf-password-field">
+                            <input
+                                id="password_confirmation"
+                                value={data.password_confirmation}
+                                onChange={(e) =>
+                                    setData(
+                                        'password_confirmation',
+                                        e.target.value
+                                    )
+                                }
+                                type={showConfirm ? 'text' : 'password'}
+                                className="prf-input"
+                                autoComplete="new-password"
+                            />
+                            <button
+                                type="button"
+                                className="prf-password-toggle"
+                                onClick={() => setShowConfirm((v) => !v)}
+                                tabIndex={-1}
+                            >
+                                {showConfirm ? (
+                                    <EyeOff size={14} />
+                                ) : (
+                                    <Eye size={14} />
+                                )}
+                            </button>
+                        </div>
+                        {errors.password_confirmation && (
+                            <p className="prf-error">
+                                {errors.password_confirmation}
+                            </p>
+                        )}
+                    </div>
                 </div>
 
-                <div>
-                    <InputLabel
-                        htmlFor="password_confirmation"
-                        value="Confirm Password"
-                    />
-
-                    <TextInput
-                        id="password_confirmation"
-                        value={data.password_confirmation}
-                        onChange={(e) =>
-                            setData('password_confirmation', e.target.value)
-                        }
-                        type="password"
-                        className="mt-1 block w-full"
-                        autoComplete="new-password"
-                    />
-
-                    <InputError
-                        message={errors.password_confirmation}
-                        className="mt-2"
-                    />
-                </div>
-
-                <div className="flex items-center gap-4">
-                    <PrimaryButton disabled={processing}>Save</PrimaryButton>
+                <div className="prf-actions">
+                    <button
+                        type="submit"
+                        className="prf-btn prf-btn-primary"
+                        disabled={processing}
+                    >
+                        Save
+                    </button>
 
                     <Transition
                         show={recentlySuccessful}
@@ -131,9 +178,9 @@ export default function UpdatePasswordForm({ className = '' }) {
                         leave="transition ease-in-out"
                         leaveTo="opacity-0"
                     >
-                        <p className="text-sm text-gray-600">
-                            Saved.
-                        </p>
+                        <span className="prf-saved">
+                            <CheckCircle2 size={14} /> Saved.
+                        </span>
                     </Transition>
                 </div>
             </form>

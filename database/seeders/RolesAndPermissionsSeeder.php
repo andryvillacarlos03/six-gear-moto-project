@@ -127,7 +127,7 @@ class RolesAndPermissionsSeeder extends Seeder
             'process_returns', 'view_reports',
         ]);
 
-        $adminRole = Role::firstOrCreate(['name' => 'Super Admin']);
+        $adminRole = Role::firstOrCreate(['name' => 'admin']);
         $adminRole->syncPermissions(Permission::all());
     }
 }

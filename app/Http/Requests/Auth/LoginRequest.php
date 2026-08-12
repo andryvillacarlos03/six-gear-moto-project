@@ -42,6 +42,7 @@ class LoginRequest extends FormRequest
     {
         $this->ensureIsNotRateLimited();
 
+        // 1. Attempt standard authentication
         if (! Auth::attempt($this->only('email', 'password'), $this->boolean('remember'))) {
             RateLimiter::hit($this->throttleKey());
 
@@ -50,6 +51,19 @@ class LoginRequest extends FormRequest
             ]);
         }
 
+        // 2. Check if the authenticated user is suspended
+        // Adjust 'status' and 'suspended' to match your actual database column and value
+        if (Auth::user()->status === 'suspended') {
+            Auth::logout(); // Log them back out immediately
+            
+            RateLimiter::hit($this->throttleKey()); // Optional: Count this towards rate limiting
+
+            throw ValidationException::withMessages([
+                'email' => 'Your account has been suspended. Please contact the administrator.',
+            ]);
+        }
+
+        // 3. Clear rate limiter on successful, non-suspended login
         RateLimiter::clear($this->throttleKey());
     }
 

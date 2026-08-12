@@ -2,35 +2,50 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Support\Carbon;
 
-class Sale extends Model {
+class Sale extends Model
+{
+    use HasFactory, HasUuids;
+
+    public const PAYMENT_CASH = 'cash';
+    public const PAYMENT_CARD = 'card';
+    public const PAYMENT_GCASH = 'gcash';
+
+    public const STATUS_COMPLETED = 'completed';
+    public const STATUS_VOIDED = 'voided';
 
     protected $fillable = [
-        'receipt_number', 'user_id', 'subtotal', 'discount', 'total_amount', 'payment_method',
+        'or_number',
+        'user_id',
+        'subtotal',
+        'discount_pct',
+        'discount_amount',
+        'tax_amount',
+        'total',
+        'payment_method',
+        'amount_tendered',
+        'change_amount',
+        'status',
     ];
 
-    protected function casts(): array {
+    protected $casts = [
+                            'subtotal'        => 'decimal:2',
+                            'discount_pct'    => 'decimal:2',
+                            'discount_amount' => 'decimal:2',
+                            'tax_amount'      => 'decimal:2',
+                            'total'           => 'decimal:2',
+                            'amount_tendered' => 'decimal:2',
+                            'change_amount'   => 'decimal:2',
+                        ];
 
-        return [
-            'subtotal' => 'float',
-            'discount' => 'float',
-            'total_amount' => 'float',
-        ];
-    }
+    public function user(): BelongsTo { return $this->belongsTo(User::class);}
 
-    public function scopeToday(Builder $query): Builder {
-        return $query->whereDate('created_at', Carbon::today());
-    }
+    public function items(): HasMany { return $this->hasMany(SaleItem::class);}
 
-    public function scopeByPayment(Builder $query, string $method): Builder {
-        return $query->where('payment_method', $method);
-    }
-    
-    public function cashier(): BelongsTo { return $this->belongsTo(User::class, 'user_id'); }
-    public function items(): HasMany { return $this->hasMany(SaleItem::class); }
+    public function salesReturns(): HasMany { return $this->hasMany(SalesReturn::class);}
 }

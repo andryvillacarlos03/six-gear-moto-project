@@ -22,13 +22,17 @@ class UserFactory extends Factory
      *
      * @return array<string, mixed>
      */
-    public function definition(): array
-    {
+    public function definition(): array {
         return [
-            'name' => fake()->name(),
+            'first_name' => fake()->firstName(),
+            'middle_name' => fake()->optional()->lastName(), 
+            'last_name' => fake()->lastName(),
+            'phone_number' => fake()->numerify('###########'),
+            'status' => fake()->randomElement(['active', 'active', 'active', 'suspended']),
+            'last_active' => fake()->optional()->dateTimeThisYear(),
             'email' => fake()->unique()->safeEmail(),
             'email_verified_at' => now(),
-            'password' => static::$password ??= Hash::make('password'),
+            'password' => Hash::make('password1234'),
             'remember_token' => Str::random(10),
         ];
     }
@@ -36,10 +40,15 @@ class UserFactory extends Factory
     /**
      * Indicate that the model's email address should be unverified.
      */
-    public function unverified(): static
-    {
+    public function unverified(): static {
         return $this->state(fn (array $attributes) => [
             'email_verified_at' => null,
+        ]);
+    }
+
+    public function suspended(): static {
+        return $this->state(fn (array $attributes) => [
+            'status' => 'suspended',
         ]);
     }
 }

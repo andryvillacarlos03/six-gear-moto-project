@@ -1,0 +1,136 @@
+{
+  "makes": [
+    {
+      "name": "Honda",
+      "models": [
+        "Beat",
+        "Click 125i",
+        "Click 160",
+        "Wave 110i",
+        "Wave 125i",
+        "Wave RSX 110",
+        "XRM 125",
+        "TMX 155",
+        "ADV 160",
+        "PCX 160",
+        "CB150R Streetfire",
+        "CBR150R",
+        "CRF150L",
+        "Africa Twin"
+      ]
+    },
+    {
+      "name": "Yamaha",
+      "models": [
+        "Mio Sporty",
+        "Mio i 125",
+        "Mio Soul i 125",
+        "Mio Gravis",
+        "Sniper 155",
+        "Aerox 155",
+        "NMAX",
+        "Vega Force i",
+        "Nouvo",
+        "YZF-R15",
+        "MT-15",
+        "XSR155"
+      ]
+    },
+    {
+      "name": "Suzuki",
+      "models": [
+        "Raider 150 Fi",
+        "Raider J",
+        "Smash 115 Fi",
+        "Skydrive",
+        "Burgman Street 125",
+        "Address 110",
+        "Gixxer 150",
+        "Gixxer SF 150"
+      ]
+    },
+    {
+      "name": "Kawasaki",
+      "models": [
+        "Barako II",
+        "Rouser NS160",
+        "Rouser 200 NS",
+        "Rouser 135 LS",
+        "Ninja 400",
+        "Ninja 250",
+        "KLX150",
+        "Dominar 400"
+      ]
+    },
+    {
+      "name": "Kymco",
+      "models": [
+        "Like 150i",
+        "Super 8 150R",
+        "Xtown 300i",
+        "Racing King 180"
+      ]
+    },
+    {
+      "name": "SYM",
+      "models": [
+        "Fiddle III",
+        "Jet 14",
+        "Cruisym 150"
+      ]
+    },
+    {
+      "name": "Vespa",
+      "models": [
+        "Primavera 150",
+        "Sprint 150",
+        "GTS 300",
+        "LX 150"
+      ]
+    },
+    {
+      "name": "Rusi",
+      "models": [
+        "Classic 250",
+        "TC 250",
+        "Sonic 110"
+      ]
+    },
+    {
+      "name": "Motorstar",
+      "models": [
+        "XRS 150",
+        "Beamer",
+        "Vertex 250"
+      ]
+    },
+    {
+      "name": "Skygo",
+      "models": [
+        "Cyber 150",
+        "Storm 150"
+      ]
+    },
+    {
+      "name": "Toyota",
+      "models": [
+        "Vios",
+        "Wigo",
+        "Innova",
+        "Fortuner",
+        "Hilux",
+        "Avanza"
+      ]
+    },
+    {
+      "name": "Mitsubishi",
+      "models": [
+        "Mirage",
+        "Mirage G4",
+        "Xpander",
+        "Montero Sport",
+        "L300"
+      ]
+    }
+  ]
+}
